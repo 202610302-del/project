@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HOLOCORE-VIBE Simulator</title>
+    <!-- 외부 라이브러리 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { background-color: black; margin: 0; overflow: hidden; font-family: sans-serif; }
+        canvas { display: block; }
+        
+        /* 슬라이더 커스텀 스타일 */
+        input[type='range'] {
+            -webkit-appearance: none;
+            background: #1f2937;
+            height: 4px;
+            border-radius: 2px;
+        }
+        input[type='range']::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 12px;
+            height: 12px;
+            background: #06b6d4;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 10px #06b6d4;
+        }
+        input[type='range'].overload::-webkit-slider-thumb {
+            background: #ef4444;
+            box-shadow: 0 0 15px #ef4444;
+        }
+
+        @keyframes scanline {
+            0% { transform: translateY(-100%); }
+            100% { transform: translateY(100%); }
+        }
+        .scanline {
+            position: absolute;
+            width: 100%;
+            height: 2px;
+            background: rgba(6, 182, 212, 0.1);
+            animation: scanline 4s linear infinite;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- 시작 화면 -->
+    <div id="intro-screen" class="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center p-6 transition-opacity duration-700">
+        <div class="absolute inset-0 opacity-10 pointer-events-none bg-[radial-gradient(circle_at_center,_#083344_0%,_#000_70%)]"></div>
+        
+        <div class="z-10 flex flex-col items-center max-w-2xl w-full text-center">
+            <div class="mb-8 relative">
+                <div class="absolute -inset-6 bg-cyan-500/20 blur-3xl rounded-full animate-pulse"></div>
+                <div class="bg-cyan-500 p-4 shadow-[0_0_40px_rgba(6,182,212,0.5)] transform -skew-x-12 relative border-r-4 border-white text-black">
+                    <i data-lucide="activity" class="w-10 h-10 animate-bounce"></i>
+                </div>
+            </div>
+
+            <h1 class="text-5xl font-black italic tracking-tighter uppercase text-white mb-2">
+                HOLO<span class="text-cyan-400">CORE</span>-VIBE
+            </h1>
+            <p class="text-[10px] font-black text-cyan-800 tracking-[0.4em] uppercase mb-12">Next-Gen Optical Interface</p>
+
+            <button id="start-btn" class="group relative w-full py-5 overflow-hidden transform transition-all active:scale-95 border border-cyan-500/30">
+                <div class="absolute inset-0 bg-cyan-500 transform -translate-x-full group-hover:translate-x-0 transition-transform duration-300"></div>
+                <div class="relative flex items-center justify-center gap-4 text-cyan-500 group-hover:text-black font-black text-lg tracking-[0.2em] italic">
+                    <i data-lucide="power" class="w-5 h-5"></i>
+                    INITIALIZE_SYSTEM
+                </div>
+            </button>
+        </div>
+    </div>
+
+    <!-- 메인 시뮬레이터 UI -->
+    <div id="main-ui" class="hidden flex flex-col h-screen overflow-hidden">
+        <header class="h-14 border-b border-white/5 flex justify-between items-center px-4 bg-zinc-950/50 backdrop-blur-md z-30">
+            <div id="logo-home" class="flex items-center gap-3 cursor-pointer group">
+                <div class="bg-cyan-500 p-1.5 transform -skew-x-12 group-hover:shadow-[0_0_15px_rgba(6,182,212,0.8)]">
+                    <i data-lucide="activity" class="w-4 h-4 text-black transform skew-x-12"></i>
+                </div>
+                <h1 class="text-lg font-black italic tracking-tighter uppercase">HOLO<span class="text-cyan-400">X</span></h1>
+            </div>
+
+            <div class="flex gap-2 p-1 bg-zinc-900/50 border border-zinc-800 rounded">
+                <button onclick="setViewMode('hologram')" id="btn-hologram" class="px-4 py-1.5 text-[9px] font-black tracking-widest bg-cyan-500 text-black rounded-sm">HOLO_MODE</button>
+                <button onclick="setViewMode('theory')" id="btn-theory" class="px-4 py-1.5 text-[9px] font-black tracking-widest text-zinc-500 rounded-sm">ANALYSIS</button>
+            </div>
+
+            <button onclick="exitSystem()" class="text-zinc-600 hover:text-red-500 px-2">
+                <i data-lucide="power" class="w-5 h-5"></i>
+            </button>
+        </header>
+
+        <main class="flex-1 flex relative overflow-hidden">
+            <!-- 사이드바 -->
+            <aside id="sidebar" class="w-64 transition-all duration-300 bg-zinc-950/80 border-r border-white/5 z-20 flex flex-col backdrop-blur-lg">
+                <div class="p-6 flex flex-col h-full gap-8">
+                    <section>
+                        <label class="text-[9px] font-black text-cyan-600 uppercase tracking-[0.3em] mb-4 block">OBJECT_SELECT</label>
+                        <div class="flex flex-col gap-1.5">
+                            <button onclick="setObject('earth')" id="obj-earth" class="obj-btn p-3 border border-cyan-500/50 bg-cyan-500/10 text-cyan-400 text-left flex items-center justify-between text-[10px] font-black">
+                                <div class="flex items-center gap-3"><i data-lucide="globe" class="w-4 h-4"></i>GEO-SPHERE</div>
+                            </button>
+                            <button onclick="setObject('atom')" id="obj-atom" class="obj-btn p-3 border border-zinc-900 text-zinc-600 text-left flex items-center justify-between text-[10px] font-black">
+                                <div class="flex items-center gap-3"><i data-lucide="cpu" class="w-4 h-4"></i>ATOMIC-CORE</div>
+                            </button>
+                            <button onclick="setObject('dna')" id="obj-dna" class="obj-btn p-3 border border-zinc-900 text-zinc-600 text-left flex items-center justify-between text-[10px] font-black">
+                                <div class="flex items-center gap-3"><i data-lucide="rotate-ccw" class="w-4 h-4"></i>HELIX-DNA</div>
+                            </button>
+                        </div>
+                    </section>
+
+                    <section class="space-y-6">
+                        <div class="space-y-3">
+                            <div class="flex justify-between text-[9px] font-black text-zinc-500 uppercase tracking-widest items-center">
+                                <span>ROTATION_VELOCITY</span>
+                                <span id="val-speed" class="text-cyan-400">1.0X</span>
+                            </div>
+                            <!-- 극단적인 조절 가능 (0~20) -->
+                            <input type="range" id="input-speed" min="0" max="20" step="0.1" value="1" class="w-full">
+                            <div class="flex justify-between text-[7px] text-zinc-600 font-bold px-1 uppercase">
+                                <span>Min</span>
+                                <span>Limit (20x)</span>
+                            </div>
+                        </div>
+                        <div class="space-y-3">
+                            <div class="flex justify-between text-[9px] font-black text-zinc-500 uppercase tracking-widest items-center">
+                                <span>INTENSITY</span>
+                                <span id="val-bloom" class="text-cyan-400">1.5</span>
+                            </div>
+                            <input type="range" id="input-bloom" min="0" max="3" step="0.1" value="1.5" class="w-full">
+                        </div>
+                    </section>
+
+                    <div class="mt-auto">
+                        <button id="toggle-play" class="w-full py-3 font-black text-[10px] tracking-[0.2em] border-2 border-zinc-700 text-zinc-400 active:scale-95 transition-transform">PAUSE_CORE</button>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- 사이드바 토글 -->
+            <button id="sidebar-toggle" class="absolute left-64 top-1/2 -translate-y-1/2 z-30 bg-cyan-500/20 text-cyan-500 p-1 rounded-r transition-all">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            </button>
+
+            <!-- 뷰포트 -->
+            <div id="container" class="flex-1 relative bg-black">
+                <div id="theory-box" class="hidden absolute bottom-8 left-1/2 -translate-x-1/2 w-full max-w-xl z-10 px-4">
+                    <div class="bg-zinc-950/80 border-t-2 border-cyan-500 p-6 backdrop-blur-xl">
+                        <h3 class="text-xs font-black text-white uppercase italic tracking-tighter mb-3 flex items-center gap-2">
+                            <i data-lucide="info" class="w-4 h-4 text-cyan-500"></i>OPTICAL_ANALYSIS
+                        </h3>
+                        <p class="text-[10px] text-zinc-400 leading-relaxed font-bold uppercase tracking-wide">
+                            4면 투사 방식은 45도 반사 매질을 통해 중앙 초점에 입체 영상을 집속합니다. 극단적인 회전 속도 조절은 시각적 잔상 효과를 극대화하며, 과부하 시 시스템 안정성이 저하될 수 있습니다.
+                        </p>
+                    </div>
+                </div>
+                <div class="scanline"></div>
+            </div>
+        </main>
+
+        <footer class="h-8 px-6 bg-zinc-950 border-t border-white/5 flex justify-between items-center text-[8px] font-black tracking-widest text-zinc-700 uppercase">
+            <div id="status-link" class="flex items-center gap-3">
+                <span class="w-1.5 h-1.5 bg-cyan-500 rounded-full animate-pulse"></span>
+                LINK_STABLE
+            </div>
+            <div class="flex gap-6 italic">
+                <span id="footer-temp">TEMP: 22.4°C</span>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Three.js Library -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+
+        let scene, camera, renderer, composer, bloomPass, mesh;
+        let isPlaying = true;
+        let viewMode = 'hologram';
+        let rotationSpeed = 1.0;
+        let bloomStrength = 1.5;
+        let currentObjectType = 'earth';
+        let isSidebarOpen = true;
+
+        const container = document.getElementById('container');
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 1000);
+            camera.position.z = 5;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            const renderScene = new RenderPass(scene, camera);
+            bloomPass = new UnrealBloomPass(new THREE.Vector2(container.clientWidth, container.clientHeight), bloomStrength, 0.4, 0.85);
+            composer = new EffectComposer(renderer);
+            composer.addPass(renderScene);
+            composer.addPass(bloomPass);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+            const pointLight = new THREE.PointLight(0x00ffff, 2);
+            pointLight.position.set(5, 5, 5);
+            scene.add(pointLight);
+
+            createMesh(currentObjectType);
+            animate();
+        }
+
+        function createMesh(type) {
+            if (mesh) scene.remove(mesh);
+            let geometry;
+            const material = new THREE.MeshPhongMaterial({
+                color: 0x00f2ff,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.9,
+                emissive: 0x00f2ff,
+                emissiveIntensity: 0.5
+            });
+
+            if (type === 'earth') geometry = new THREE.SphereGeometry(1.5, 32, 32);
+            else if (type === 'atom') geometry = new THREE.IcosahedronGeometry(1.6, 1);
+            else geometry = new THREE.TorusKnotGeometry(1.2, 0.3, 100, 16);
+
+            mesh = new THREE.Mesh(geometry, material);
+            scene.add(mesh);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (isPlaying && mesh) {
+                // 회전 속도 반영
+                mesh.rotation.y += 0.01 * rotationSpeed;
+                
+                // 극단적 속도일 때 흔들림 효과 (지터링)
+                if (rotationSpeed > 10) {
+                    mesh.position.x = (Math.random() - 0.5) * (rotationSpeed * 0.002);
+                    mesh.position.y = (Math.random() - 0.5) * (rotationSpeed * 0.002);
+                } else {
+                    mesh.position.set(0, 0, 0);
+                }
+            }
+
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+
+            if (viewMode === 'hologram') {
+                const size = Math.min(w, h) / 2.8;
+                const centerX = w / 2;
+                const centerY = h / 2;
+                renderer.setScissorTest(true);
+
+                const renderView = (vx, vy, rZ) => {
+                    renderer.setViewport(vx - size / 2, vy - size / 2, size, size);
+                    renderer.setScissor(vx - size / 2, vy - size / 2, size, size);
+                    const oldZ = mesh.rotation.z;
+                    mesh.rotation.z = rZ;
+                    composer.render();
+                    mesh.rotation.z = oldZ;
+                };
+
+                // 4면 투사
+                renderView(centerX, centerY + size * 0.85, 0);
+                renderView(centerX, centerY - size * 0.85, Math.PI);
+                renderView(centerX - size * 0.85, centerY, -Math.PI / 2);
+                renderView(centerX + size * 0.85, centerY, Math.PI / 2);
+            } else {
+                renderer.setViewport(0, 0, w, h);
+                renderer.setScissorTest(false);
+                composer.render();
+            }
+        }
+
+        // 전역 함수 설정
+        window.setViewMode = (mode) => {
+            viewMode = mode;
+            document.getElementById('btn-hologram').className = mode === 'hologram' ? 'px-4 py-1.5 text-[9px] font-black tracking-widest bg-cyan-500 text-black rounded-sm' : 'px-4 py-1.5 text-[9px] font-black tracking-widest text-zinc-500 rounded-sm';
+            document.getElementById('btn-theory').className = mode === 'theory' ? 'px-4 py-1.5 text-[9px] font-black tracking-widest bg-cyan-500 text-black rounded-sm' : 'px-4 py-1.5 text-[9px] font-black tracking-widest text-zinc-500 rounded-sm';
+            document.getElementById('theory-box').style.display = mode === 'theory' ? 'block' : 'none';
+        };
+
+        window.setObject = (type) => {
+            currentObjectType = type;
+            createMesh(type);
+            document.querySelectorAll('.obj-btn').forEach(b => {
+                b.classList.remove('border-cyan-500/50', 'bg-cyan-500/10', 'text-cyan-400');
+                b.classList.add('border-zinc-900', 'text-zinc-600');
+            });
+            document.getElementById(`obj-${type}`).className = 'obj-btn p-3 border border-cyan-500/50 bg-cyan-500/10 text-cyan-400 text-left flex items-center justify-between text-[10px] font-black';
+        };
+
+        window.exitSystem = () => {
+            location.reload(); // 리로드하여 시작 화면으로
+        };
+
+        // UI 이벤트 바인딩
+        document.getElementById('start-btn').onclick = () => {
+            document.getElementById('intro-screen').classList.add('hidden');
+            document.getElementById('main-ui').classList.remove('hidden');
+            if (!renderer) init();
+        };
+
+        document.getElementById('logo-home').onclick = () => window.exitSystem();
+
+        document.getElementById('input-speed').oninput = (e) => {
+            rotationSpeed = parseFloat(e.target.value);
+            const valEl = document.getElementById('val-speed');
+            const tempEl = document.getElementById('footer-temp');
+            const statusEl = document.getElementById('status-link');
+            const slider = document.getElementById('input-speed');
+
+            valEl.innerText = rotationSpeed === 0 ? "STATIC" : rotationSpeed >= 20 ? "MAX_OVERLOAD" : rotationSpeed.toFixed(1) + "X";
+            
+            if (rotationSpeed > 15) {
+                valEl.className = "text-red-500 font-bold animate-pulse";
+                tempEl.innerText = `TEMP: ${(22.4 + (rotationSpeed * 1.5)).toFixed(1)}°C`;
+                tempEl.className = "text-red-500 animate-pulse";
+                statusEl.innerHTML = '<span class="w-1.5 h-1.5 bg-red-500 rounded-full animate-ping"></span> VELOCITY_OVERLOAD';
+                slider.classList.add('overload');
+            } else {
+                valEl.className = "text-cyan-400";
+                tempEl.innerText = `TEMP: ${(22.4 + (rotationSpeed * 0.5)).toFixed(1)}°C`;
+                tempEl.className = "";
+                statusEl.innerHTML = '<span class="w-1.5 h-1.5 bg-cyan-500 rounded-full animate-pulse"></span> LINK_STABLE';
+                slider.classList.remove('overload');
+            }
+        };
+
+        document.getElementById('input-bloom').oninput = (e) => {
+            bloomStrength = parseFloat(e.target.value);
+            document.getElementById('val-bloom').innerText = bloomStrength.toFixed(1);
+            if (bloomPass) bloomPass.strength = bloomStrength;
+        };
+
+        document.getElementById('toggle-play').onclick = () => {
+            isPlaying = !isPlaying;
+            document.getElementById('toggle-play').innerText = isPlaying ? "PAUSE_CORE" : "RESUME_CORE";
+        };
+
+        document.getElementById('sidebar-toggle').onclick = () => {
+            isSidebarOpen = !isSidebarOpen;
+            const sidebar = document.getElementById('sidebar');
+            const toggleBtn = document.getElementById('sidebar-toggle');
+            sidebar.style.width = isSidebarOpen ? '256px' : '0px';
+            toggleBtn.style.left = isSidebarOpen ? '256px' : '0px';
+            toggleBtn.innerHTML = isSidebarOpen ? '<i data-lucide="chevron-left" class="w-4 h-4"></i>' : '<i data-lucide="chevron-right" class="w-4 h-4"></i>';
+            lucide.createIcons();
+            
+            // 레이아웃 변경 대응
+            setTimeout(() => {
+                camera.aspect = container.clientWidth / container.clientHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.clientWidth, container.clientHeight);
+                composer.setSize(container.clientWidth, container.clientHeight);
+            }, 310);
+        };
+
+        window.onresize = () => {
+            if (!renderer) return;
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            composer.setSize(container.clientWidth, container.clientHeight);
+        };
+
+        lucide.createIcons();
+    </script>
+</body>
+</html>
